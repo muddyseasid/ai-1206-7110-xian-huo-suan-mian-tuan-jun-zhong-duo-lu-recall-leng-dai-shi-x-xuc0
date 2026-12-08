@@ -1,0 +1,41 @@
+{
+  "k": 3,
+  "cases": [
+    {
+      "query_id": "EVAL-RYE-SH",
+      "ranked_ids": ["ST-RYE-BERLIN-03", "ST-EINKORN-ANATOLIA-07", "ST-NORDIC-SPELT-08", "ST-SF-CLASSIC-01"],
+      "relevant_ids": ["ST-RYE-BERLIN-03", "ST-NORDIC-SPELT-08"],
+      "relevance_grades": {"ST-RYE-BERLIN-03": 2.0, "ST-NORDIC-SPELT-08": 1.0}
+    },
+    {
+      "query_id": "EVAL-APPLE-ALP",
+      "ranked_ids": ["ST-VIRAL-STAR-06", "ST-ALP-APPLE-02", "ST-MADRE-MILAN-05"],
+      "relevant_ids": ["ST-ALP-APPLE-02"],
+      "relevance_grades": {"ST-ALP-APPLE-02": 2.0}
+    },
+    {
+      "query_id": "EVAL-KOJI-JP",
+      "ranked_ids": ["ST-KYOTO-KOJI-04", "ST-MADRE-MILAN-05", "ST-VIRAL-STAR-06"],
+      "relevant_ids": ["ST-KYOTO-KOJI-04", "ST-EINKORN-ANATOLIA-07"],
+      "relevance_grades": {"ST-KYOTO-KOJI-04": 2.0, "ST-EINKORN-ANATOLIA-07": 1.0}
+    },
+    {
+      "query_id": "EVAL-ALL-NEGATIVE",
+      "ranked_ids": ["ST-VIRAL-STAR-06", "ST-SF-CLASSIC-01", "ST-MADRE-MILAN-05"],
+      "relevant_ids": ["ST-EINKORN-ANATOLIA-07"],
+      "relevance_grades": {"ST-EINKORN-ANATOLIA-07": 1.0}
+    },
+    {
+      "query_id": "EVAL-EMPTY-RELEVANT",
+      "ranked_ids": ["ST-SF-CLASSIC-01", "ST-RYE-BERLIN-03"],
+      "relevant_ids": [],
+      "relevance_grades": {}
+    },
+    {
+      "query_id": "EVAL-EMPTY-PREDICTIONS",
+      "ranked_ids": [],
+      "relevant_ids": ["ST-ALP-APPLE-02"],
+      "relevance_grades": {"ST-ALP-APPLE-02": 1.0}
+    }
+  ]
+}

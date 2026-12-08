@@ -1,0 +1,15 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sourdough-starter-recall"
+version = "0.1.0"
+description = "Live sourdough starter multi-channel recall, dry-ice thermal permit gate, IPS debiasing ranker, and jar quota allocation engine (Python 3.11 stdlib only)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

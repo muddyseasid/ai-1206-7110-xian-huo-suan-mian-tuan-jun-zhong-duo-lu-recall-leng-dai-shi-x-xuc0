@@ -1,0 +1,56 @@
+[
+  {
+    "request_id": "REQ-CLEAN-SH-01",
+    "query": "黑麦 酸香 100:1 水合100% 冷链48h 干冰3kg",
+    "destination_code": "CN-SH",
+    "icepack_grade": "VIP_VACUUM",
+    "ambient_temp_c": 24.0,
+    "request_time": "2026-12-06T16:00:00+08:00",
+    "requested_jars": 10
+  },
+  {
+    "request_id": "REQ-DIRTY-FULLWIDTH-02",
+    "query": "\ufeff\u200b　旧金山　酸香　１２０：１　水合９５％　冷链３６ｈ　干冰２．５ｋｇ　",
+    "destination_code": "us-ca",
+    "icepack_grade": "EPS_STANDARD",
+    "ambient_temp_c": 23.0,
+    "request_time": "2026-12-06T08:00:00Z",
+    "requested_jars": 8
+  },
+  {
+    "request_id": "REQ-QUARANTINE-AU-03",
+    "query": "阿尔卑斯 苹果 果香 野酵 45:1 60h 干冰3kg",
+    "destination_code": "AU-SYD",
+    "icepack_grade": "VIP_VACUUM",
+    "ambient_temp_c": 28.0,
+    "request_time": "2026-12-06T10:30:00+00:00",
+    "requested_jars": 6
+  },
+  {
+    "request_id": "REQ-THERMAL-EXPIRE-04",
+    "query": "京都 米曲 乳香 30:1 72h 干冰1.0kg",
+    "destination_code": "CN-SH",
+    "icepack_grade": "PHASE_CHANGE_GEL",
+    "ambient_temp_c": 33.0,
+    "request_time": "2026-12-06T12:00:00+08:00",
+    "requested_jars": 5
+  },
+  {
+    "request_id": "REQ-BOUNDARY-JP-05",
+    "query": "苹果 果香 野酵 45:1 36h 干冰2kg",
+    "destination_code": "JP-TYO",
+    "icepack_grade": "EPS_STANDARD",
+    "ambient_temp_c": 20.0,
+    "request_time": "2026-10-01T09:00:00+09:00",
+    "requested_jars": 7
+  },
+  {
+    "request_id": "REQ-EMPTY-NOISE-06",
+    "query": "   \u200b\ufeff   ",
+    "destination_code": "CN-SH",
+    "icepack_grade": "EPS_STANDARD",
+    "ambient_temp_c": 22.0,
+    "request_time": "2026-12-06T08:00:00Z",
+    "requested_jars": 4
+  }
+]

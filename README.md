@@ -1,0 +1,56 @@
+> 本地环境准备见 [RUNNING.md](RUNNING.md)。当前执行环境不提供 Docker，不要先尝试 `docker compose`。
+
+# 鲜活酸面团菌种多路召回与冷袋时效及检疫禁发联动引擎 (`sourdough_starter_recall`)
+
+Python 3.11 纯标准库后端引擎，面向烘焙工坊与冷链发运调度场景，整合菌种请求词法解析、三路多模态发酵召回融合、干冰冷袋热力窗与跨境半开检疫禁发门禁、逆倾向加权（IPS）去偏批不变排序、最大余额法菌种瓶配额分配、SQLite WAL 乐观锁策略仓库、SHA-256 哈希链审计台账以及离线检索评估套件。
+
+## 快速运行（零第三方依赖）
+
+```bash
+# 运行完整 unittest 测试套件
+PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
+
+# 运行端到端标准演示与脏数据退化场景
+PYTHONPATH=src python3 -m sourdough_starter_recall.cli demo
+PYTHONPATH=src python3 -m sourdough_starter_recall.cli degraded
+
+# 执行单条召回与离线评估
+PYTHONPATH=src python3 -m sourdough_starter_recall.cli recall \
+  --query "黑麦 酸香 100:1 水合100% 冷链48h 干冰3kg" \
+  --dest CN-SH --jars 10
+PYTHONPATH=src python3 -m sourdough_starter_recall.cli eval --k 3
+```
+
+## 容器启动（Docker Compose）
+
+```bash
+docker compose up --build -d
+curl -s http://127.0.0.1:19610/healthz
+curl -s http://127.0.0.1:19610/routes
+```
+
+## 模块目录结构
+
+- `src/sourdough_starter_recall/starter_req_lexer/`：菌种风味、乳酸菌/酵母比、冷链时长、干冰克重与目的地 UTC 解析器。
+- `src/sourdough_starter_recall/ferment_depot_recall/`：风味词项、发酵曲线向量与保活仓活性三路召回，Welford Z-Score 与 RRF 秩融合。
+- `src/sourdough_starter_recall/dryice_permit_gate/`：干冰保温时长评估与 UTC 半开检疫有效期 `[start, end)` 重叠检查及门禁。
+- `src/sourdough_starter_recall/yeast_ips_ranker/`：IPS 位置偏置纠偏、极值平移 LogSumExp/Softmax 与混长短批不变性排序。
+- `src/sourdough_starter_recall/jar_quota_alloc/`：带上下限约束的 Hamilton 最大余额法菌种瓶配额分配器。
+- `src/sourdough_starter_recall/starter_policy_vault/`：基于 SQLite WAL `BEGIN IMMEDIATE` 的冷链检疫策略乐观锁发版、回滚与下游缓存失效广播。
+- `src/sourdough_starter_recall/crumb_audit_ledger/`：绑定 `config_hash` 缓存的 SHA-256 哈希链审计日志与 `fsync + os.replace` 原子 JSON 导出。
+- `src/sourdough_starter_recall/starter_eval_suite/`：Recall@k、MRR、NDCG@k 离线评测器（安全分桶处理空相关集与全负样本）。
+
+## HTTP API 路由
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| `GET` | `/healthz` | 服务存活检查与当前激活 `config_hash` |
+| `GET` | `/routes` | 接口清单目录 |
+| `POST` | `/api/starter/recall` | 鲜活菌种多路召回、检疫门禁、IPS 排序与配额联动 |
+| `POST` | `/api/starter/permit-check` | 干冰热力窗与半开检疫有效期独立核验 |
+| `POST` | `/api/starter/quota` | 最大余额法发酵罐/菌种瓶配额分配 |
+| `GET` | `/api/policy/state` | 查询当前冷链检疫策略版本与缓存广播历史 |
+| `POST` | `/api/policy/publish` | 乐观锁发布新策略版本 |
+| `POST` | `/api/policy/rollback` | 回滚至指定历史策略版本并广播下游缓存失效 |
+| `POST` | `/api/eval/suite` | 执行离线 Recall@k / MRR / NDCG@k 评测 |
+| `GET` | `/api/ledger/chain` | 读取并校验证明链完整的 SHA-256 审计台账 |

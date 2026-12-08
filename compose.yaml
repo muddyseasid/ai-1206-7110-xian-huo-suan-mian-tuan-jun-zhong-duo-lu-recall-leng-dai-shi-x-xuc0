@@ -1,0 +1,21 @@
+services:
+  sourdough-starter-recall:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sourdough-starter-recall-7110
+    ports:
+      - "19610:8000"
+    environment:
+      - STARTER_HOST=0.0.0.0
+      - STARTER_PORT=8000
+      - STARTER_DB_PATH=/app/data/sourdough_starter_recall.sqlite3
+      - STARTER_POLICY_PATH=/app/configs/coldchain_policy.json
+      - STARTER_SEED_PATH=/app/configs/starter_depot_seed.json
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped

@@ -1,0 +1,108 @@
+{
+  "policy_version": 1,
+  "edition_label": "2026Q4-COLDCHAIN-BASELINE",
+  "thermal_profiles": {
+    "EPS_STANDARD": {
+      "hold_hours_per_kg": 18.0,
+      "base_buffer_hours": 6.0,
+      "ambient_ref_c": 22.0,
+      "temp_penalty_per_c": 0.8,
+      "max_viable_temp_c": 8.0
+    },
+    "VIP_VACUUM": {
+      "hold_hours_per_kg": 28.0,
+      "base_buffer_hours": 12.0,
+      "ambient_ref_c": 22.0,
+      "temp_penalty_per_c": 0.45,
+      "max_viable_temp_c": 6.0
+    },
+    "PHASE_CHANGE_GEL": {
+      "hold_hours_per_kg": 12.0,
+      "base_buffer_hours": 4.0,
+      "ambient_ref_c": 20.0,
+      "temp_penalty_per_c": 1.1,
+      "max_viable_temp_c": 10.0
+    }
+  },
+  "ips_config": {
+    "eta": 0.72,
+    "min_propensity": 0.12,
+    "max_ips_weight": 5.0,
+    "temperature": 1.25,
+    "viral_penalty": 0.08
+  },
+  "quarantine_windows": [
+    {
+      "rule_id": "QW-AU-LIVE-EMBARGO",
+      "destination_code": "AU-SYD",
+      "strain_family": "*",
+      "verdict": "QUARANTINE_EMBARGO",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-01-01T00:00:00Z",
+      "reason": "Biosecurity import ban on unsterilized wet sourdough cultures"
+    },
+    {
+      "rule_id": "QW-NZ-LIVE-EMBARGO",
+      "destination_code": "NZ-AKL",
+      "strain_family": "*",
+      "verdict": "QUARANTINE_EMBARGO",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-01-01T00:00:00Z",
+      "reason": "MPI phytosanitary restriction on live wild yeast transport"
+    },
+    {
+      "rule_id": "QW-JP-FRUIT-SEASON",
+      "destination_code": "JP-TYO",
+      "strain_family": "FRUIT_WILD",
+      "verdict": "QUARANTINE_EMBARGO",
+      "start_utc": "2026-06-01T00:00:00Z",
+      "end_utc": "2026-10-01T00:00:00Z",
+      "reason": "Summer citrus/apple wild ferment agricultural inspection hold"
+    },
+    {
+      "rule_id": "QW-JP-FRUIT-PERMIT",
+      "destination_code": "JP-TYO",
+      "strain_family": "FRUIT_WILD",
+      "verdict": "PERMIT_ALLOWED",
+      "start_utc": "2026-10-01T00:00:00Z",
+      "end_utc": "2027-06-01T00:00:00Z",
+      "reason": "Cool-season inspected fruit levain clearance window"
+    },
+    {
+      "rule_id": "QW-EU-KOJI-CHECK",
+      "destination_code": "EU-FR",
+      "strain_family": "KOJI_HYBRID",
+      "verdict": "QUARANTINE_EMBARGO",
+      "start_utc": "2026-11-01T00:00:00Z",
+      "end_utc": "2026-12-15T00:00:00Z",
+      "reason": "Temporary novel food Aspergillus/yeast co-culture customs freeze"
+    },
+    {
+      "rule_id": "QW-EU-KOJI-CLEAR",
+      "destination_code": "EU-FR",
+      "strain_family": "KOJI_HYBRID",
+      "verdict": "PERMIT_ALLOWED",
+      "start_utc": "2026-12-15T00:00:00Z",
+      "end_utc": "2027-06-01T00:00:00Z",
+      "reason": "Post-audit cleared koji-sourdough hybrid window"
+    },
+    {
+      "rule_id": "QW-CN-SH-OPEN",
+      "destination_code": "CN-SH",
+      "strain_family": "*",
+      "verdict": "PERMIT_ALLOWED",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-12-31T00:00:00Z",
+      "reason": "Domestic inter-provincial cold-chain green lane"
+    },
+    {
+      "rule_id": "QW-US-CA-OPEN",
+      "destination_code": "US-CA",
+      "strain_family": "*",
+      "verdict": "PERMIT_ALLOWED",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-12-31T00:00:00Z",
+      "reason": "USDA artisanal starter cleared import corridor"
+    }
+  ]
+}

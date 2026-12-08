@@ -1,0 +1,39 @@
+{
+  "overlapping_policy_candidate": {
+    "policy_version": 2,
+    "edition_label": "2026Q4-BAD-OVERLAP",
+    "expected_version": 1,
+    "quarantine_windows": [
+      {
+        "rule_id": "QW-JP-OVERLAP-A",
+        "destination_code": "JP-TYO",
+        "strain_family": "FRUIT_WILD",
+        "verdict": "QUARANTINE_EMBARGO",
+        "start_utc": "2026-10-01T00:00:00Z",
+        "end_utc": "2026-11-15T00:00:00Z",
+        "reason": "Early autumn hold"
+      },
+      {
+        "rule_id": "QW-JP-OVERLAP-B",
+        "destination_code": "JP-TYO",
+        "strain_family": "FRUIT_WILD",
+        "verdict": "PERMIT_ALLOWED",
+        "start_utc": "2026-11-01T08:00:00+08:00",
+        "end_utc": "2026-12-31T00:00:00Z",
+        "reason": "Overlapping winter clearance"
+      }
+    ]
+  },
+  "stale_commit_candidate": {
+    "expected_version": 0,
+    "edition_label": "2026Q4-STALE-CLIENT",
+    "actor": "bakery-ops-stale",
+    "note": "Concurrent stale update attempting to overwrite active version 1"
+  },
+  "valid_upgrade_candidate": {
+    "expected_version": 1,
+    "edition_label": "2026Q4-WINTER-VIP-BOOST",
+    "actor": "coldchain-lead",
+    "note": "Extend EU-FR koji clearance and adjust IPS temperature to 1.15"
+  }
+}
