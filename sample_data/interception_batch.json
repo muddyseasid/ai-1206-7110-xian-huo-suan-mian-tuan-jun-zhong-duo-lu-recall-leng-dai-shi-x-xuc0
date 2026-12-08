@@ -1,0 +1,121 @@
+{
+  "release_id": "REL-20261208-EMERGENCY-CUTOVER-DEMO",
+  "request_time": "2026-12-08T10:00:00Z",
+  "icepack_grade": "VIP_VACUUM",
+  "ambient_temp_c": 22.0,
+  "transit_hours": 24.0,
+  "dryice_kg": 3.0,
+  "queries": [
+    {
+      "query_id": "Q-ORDER-MASTER-CN-01",
+      "channel": "ORDER_MASTER",
+      "destination_code": "CN-SH",
+      "request_time": "2026-12-08T10:00:00Z",
+      "items": [
+        {
+          "item_id": "ORD-CN-20261208-1001",
+          "order_id": "ORD-CN-20261208-1001",
+          "starter_id": "ST-RYE-BERLIN-03",
+          "strain_family": "RYE_DARK",
+          "depot_temp_c": 2.5,
+          "max_viable_temp_c": 8.5,
+          "route_transit_hours": 10.0
+        },
+        {
+          "item_id": "ORD-CN-20261208-1002",
+          "order_id": "ORD-CN-20261208-1002",
+          "starter_id": "ST-VIRAL-STAR-06",
+          "strain_family": "RYE_WHEAT",
+          "depot_temp_c": 2.5,
+          "max_viable_temp_c": 8.0,
+          "route_transit_hours": 8.0
+        }
+      ]
+    },
+    {
+      "query_id": "Q-CUSTOMS-AU-02",
+      "channel": "CUSTOMS_DECLARATION",
+      "destination_code": "AU-SYD",
+      "request_time": "2026-12-08T10:00:00Z",
+      "items": [
+        {
+          "item_id": "DEC-AU-20261208-2001",
+          "order_id": "DEC-AU-20261208-2001",
+          "starter_id": "ST-SF-CLASSIC-01",
+          "strain_family": "RYE_WHEAT",
+          "depot_temp_c": 2.2,
+          "max_viable_temp_c": 8.0,
+          "route_transit_hours": 72.0
+        },
+        {
+          "item_id": "DEC-AU-20261208-2002",
+          "order_id": "DEC-AU-20261208-2002",
+          "starter_id": "ST-RYE-BERLIN-03",
+          "strain_family": "RYE_DARK",
+          "depot_temp_c": 2.5,
+          "max_viable_temp_c": 8.5,
+          "route_transit_hours": 68.0
+        }
+      ]
+    },
+    {
+      "query_id": "Q-TELEMETRY-EU-03",
+      "channel": "COLDCHAIN_TELEMETRY",
+      "destination_code": "EU-FR",
+      "request_time": "2026-12-08T10:00:00Z",
+      "items": [
+        {
+          "item_id": "TEL-EU-20261208-3001",
+          "order_id": "TEL-EU-20261208-3001",
+          "starter_id": "ST-KYOTO-KOJI-04",
+          "strain_family": "KOJI_HYBRID",
+          "depot_temp_c": 1.8,
+          "max_viable_temp_c": 6.5,
+          "route_transit_hours": 66.0
+        },
+        {
+          "item_id": "TEL-EU-20261208-3002",
+          "order_id": "TEL-EU-20261208-3002",
+          "starter_id": "ST-MADRE-MILAN-05",
+          "strain_family": "STIFF_MADRE",
+          "depot_temp_c": 2.0,
+          "max_viable_temp_c": 7.5,
+          "route_transit_hours": 12.0
+        }
+      ]
+    },
+    {
+      "query_id": "Q-TELEMETRY-JP-05",
+      "channel": "COLDCHAIN_TELEMETRY",
+      "destination_code": "JP-TYO",
+      "request_time": "2026-12-08T10:00:00Z",
+      "items": [
+        {
+          "item_id": "TEL-JP-20261208-3003",
+          "order_id": "TEL-JP-20261208-3003",
+          "starter_id": "ST-ALP-APPLE-02",
+          "strain_family": "FRUIT_WILD",
+          "depot_temp_c": 2.0,
+          "max_viable_temp_c": 7.0,
+          "route_transit_hours": 66.0
+        }
+      ]
+    },
+    {
+      "query_id": "Q-FERMENT-RECALL-CN-04",
+      "channel": "FERMENT_DEPOT_RECALL",
+      "destination_code": "CN-SH",
+      "request_time": "2026-12-08T10:00:00Z",
+      "ferment_recall": {
+        "request_id": "RELEASE-FERMENT-CN-04",
+        "query": "黑麦 酸香 100:1 水合100% 冷链48h 干冰3kg",
+        "destination_code": "CN-SH",
+        "icepack_grade": "VIP_VACUUM",
+        "ambient_temp_c": 22.0,
+        "request_time": "2026-12-08T10:00:00Z",
+        "transit_hours": 48.0,
+        "dryice_kg": 3.0
+      }
+    }
+  ]
+}

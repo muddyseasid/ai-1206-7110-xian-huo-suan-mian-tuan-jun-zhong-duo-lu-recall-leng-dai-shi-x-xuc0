@@ -23,6 +23,13 @@ from sourdough_starter_recall.jar_quota_alloc import (
     JarQuotaAllocatorService,
     QuotaSlotRequest,
 )
+from sourdough_starter_recall.release_interception import (
+    ReleaseInterceptionCoordinator,
+    cutover_report_to_dict,
+    lease_to_dict,
+    manifest_to_dict,
+    verification_to_dict,
+)
 from sourdough_starter_recall.starter_eval_suite import (
     EvalQueryCase,
     StarterEvalSuiteService,
@@ -131,6 +138,16 @@ class SourdoughRecallPipeline:
         self.policy_vault.register_invalidation_target("dryice_permit_gate", self.permit_gate.invalidate_cache)
         self.policy_vault.register_invalidation_target("yeast_ips_ranker", self.ips_ranker.invalidate_cache)
         self.policy_vault.register_invalidation_target("crumb_audit_ledger", self.audit_ledger.invalidate_cache)
+
+        # Release-linked multi-channel interception lists + in-flight cutover adjudication.
+        # Attaching registers the coordinator as a vault invalidation target so every
+        # publish/rollback invalidates prior lists and adjudicates in-flight queries.
+        self.interception = ReleaseInterceptionCoordinator(
+            self.policy_vault, ledger=self.audit_ledger
+        ).attach()
+        # Common alias for callers that prefer the subsystem's artifact-oriented name.
+        self.interception_registry = self.interception.registry
+        self.cutover_manager = self.interception
 
     def execute_recall(
         self,
@@ -323,6 +340,226 @@ class SourdoughRecallPipeline:
             "allowed_ids": list(report.allowed_ids),
             "blocked_ids": list(report.blocked_ids),
             "decisions": [asdict(d) for d in report.decisions],
+        }
+
+    # ----------------------------------------------- release interception lists
+
+    def _materialize_ferment_recall_items(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Expand ferment-recall blocks through the lexer + three-channel recall.
+
+        Explicit order/shipment ``items`` pass through unchanged. A query carrying a
+        ``ferment_recall`` block (or a raw lexer ``query`` without items) is expanded
+        into candidate gate rows from the seeded depot/culture recall pool, so the
+        release interception list is genuinely linked to the multi-channel recall.
+        """
+        enriched = copy.deepcopy(dict(payload))
+        raw_queries = enriched.get("queries")
+        if isinstance(raw_queries, list) and raw_queries:
+            queries = list(raw_queries)
+        elif isinstance(enriched.get("ferment_recall"), Mapping):
+            queries = [enriched]
+            enriched["queries"] = queries
+        else:
+            return enriched
+
+        for q in queries:
+            if not isinstance(q, dict):
+                continue
+            if isinstance(q.get("ferment_recall"), Mapping):
+                block = q["ferment_recall"]
+            elif isinstance(q.get("query"), str) and not q.get("items"):
+                block = q
+            else:
+                continue
+            if q.get("items"):
+                continue
+
+            raw_req = RawStarterRequest(
+                request_id=str(block.get("request_id") or q.get("query_id") or "FERMENT-RELEASE"),
+                query=str(block.get("query", "")),
+                destination_code=str(block.get("destination_code") or q.get("destination_code") or ""),
+                icepack_grade=str(block.get("icepack_grade") or q.get("icepack_grade") or "VIP_VACUUM"),
+                ambient_temp_c=float(block.get("ambient_temp_c", q.get("ambient_temp_c", 22.0))),
+                request_time=str(block.get("request_time") or q.get("request_time") or "2026-12-08T12:00:00Z"),
+                requested_jars=int(block.get("requested_jars", 6)),
+                transit_hours_override=(
+                    float(block["transit_hours"]) if block.get("transit_hours") is not None else None
+                ),
+                dryice_kg_override=(
+                    float(block["dryice_kg"]) if block.get("dryice_kg") is not None else None
+                ),
+            )
+            parsed = self.lexer.parse(raw_req)
+            if not parsed.valid:
+                raise ValueError(
+                    f"Ferment recall request invalid: {parsed.error_code} {parsed.error_detail}"
+                )
+            recall_res = self.recall_service.recall(
+                request_id=parsed.request_id,
+                flavor_tokens=parsed.flavor_tokens,
+                target_vector=parsed.target_vector,
+                destination_code=parsed.destination_code,
+                fusion_mode=str(block.get("fusion_mode", "hybrid_zscore_rrf")),
+                top_k=len(self.recall_service.cultures),
+            )
+            items: list[dict[str, Any]] = []
+            for candidate in recall_res.candidates:
+                items.append(
+                    {
+                        "item_id": f"FR-{candidate.culture.starter_id}",
+                        "order_id": f"REC-{candidate.culture.starter_id}",
+                        "starter_id": candidate.culture.starter_id,
+                        "strain_family": candidate.culture.strain_family,
+                        "depot_temp_c": candidate.depot.temp_c,
+                        "max_viable_temp_c": candidate.culture.max_viable_temp_c,
+                        "route_transit_hours": max(
+                            parsed.transit_hours,
+                            candidate.depot.transit_base_hours.get(
+                                parsed.destination_code, parsed.transit_hours
+                            ),
+                        ),
+                        "recall_final_score": candidate.scores.final_fused_score,
+                        "matched_tokens": list(candidate.matched_tokens),
+                    }
+                )
+            q["items"] = items
+            q.setdefault("channel", "FERMENT_DEPOT_RECALL")
+            q["destination_code"] = parsed.destination_code
+            q["request_time"] = parsed.request_time_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+            q.setdefault("icepack_grade", raw_req.icepack_grade)
+            q.setdefault("ambient_temp_c", raw_req.ambient_temp_c)
+            q["transit_hours"] = parsed.transit_hours
+            q["dryice_kg"] = parsed.dryice_kg
+        return enriched
+
+    def run_release_interception(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Run multi-channel recall under one rule generation and return the checkable list."""
+        batch = self._materialize_ferment_recall_items(payload)
+        manifest = self.interception.run_release_recall(batch)
+        verification = self.interception.verify_manifest(manifest.list_id)
+        report = self.interception.last_cutover_report
+        return {
+            "manifest": manifest_to_dict(manifest),
+            "verification": verification_to_dict(verification),
+            "cutover": cutover_report_to_dict(report) if report is not None else None,
+        }
+
+    def publish_release_with_interception(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Publish a policy edition and immediately link a multi-channel recall list to it."""
+        publish_body = payload.get("publish")
+        if not isinstance(publish_body, Mapping):
+            raise ValueError("Payload must contain a 'publish' object with version/label/payload")
+        receipt = self.policy_vault.publish_policy(
+            PolicyPublishRequest(
+                expected_version=int(publish_body["expected_version"]),
+                edition_label=str(publish_body["edition_label"]),
+                payload=publish_body["payload"],
+                actor=str(publish_body.get("actor", "release-operator")),
+                note=str(publish_body.get("note", "")),
+            )
+        )
+        report = self.interception.last_cutover_report
+        result: dict[str, Any] = {
+            "receipt": asdict(receipt),
+            "cutover": cutover_report_to_dict(report) if report is not None else None,
+            "manifest": None,
+            "verification": None,
+        }
+        recall_payload = payload.get("recall")
+        if isinstance(recall_payload, Mapping):
+            recall_out = self.run_release_interception(recall_payload)
+            result["manifest"] = recall_out["manifest"]
+            result["verification"] = recall_out["verification"]
+        return result
+
+    def begin_interception_query(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Register an in-flight recall query with a pinned rule generation."""
+        lease = self.interception.begin_in_flight(
+            query_id=payload.get("query_id"),
+            channel=str(payload.get("channel", "IN_FLIGHT_RECALL")),
+            destination_code=str(payload["destination_code"]),
+            request_time=str(payload.get("request_time", "2026-12-08T12:00:00Z")),
+            strain_families=payload.get("strain_families"),
+            items=payload.get("items"),
+            policy_version=(
+                int(payload["policy_version"]) if payload.get("policy_version") is not None else None
+            ),
+        )
+        return {"lease": lease_to_dict(lease)}
+
+    def complete_interception_query(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Complete an in-flight query; the coordinator applies its cutover decision."""
+        query_id = str(payload["query_id"])
+        manifest = self.interception.complete_in_flight(
+            query_id,
+            items=payload.get("items") or [],
+            icepack_grade=str(payload.get("icepack_grade", "VIP_VACUUM")),
+            ambient_temp_c=float(payload.get("ambient_temp_c", 22.0)),
+            transit_hours=float(payload.get("transit_hours", 24.0)),
+            dryice_kg=float(payload.get("dryice_kg", 3.0)),
+            channel=payload.get("channel"),
+        )
+        lease = self.interception.get_lease(query_id)
+        return {
+            "manifest": manifest_to_dict(manifest),
+            "verification": verification_to_dict(self.interception.verify_manifest(manifest.list_id)),
+            "lease": lease_to_dict(lease) if lease is not None else None,
+        }
+
+    def abort_interception_query(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Drain an in-flight query that must not produce a list."""
+        lease = self.interception.abort_in_flight(
+            str(payload["query_id"]), str(payload.get("reason", "drained_by_operator"))
+        )
+        return {"lease": lease_to_dict(lease)}
+
+    def list_interception_lists(self) -> list[dict[str, Any]]:
+        """Return summary rows for every issued interception list."""
+        return [
+            {
+                "list_id": m.list_id,
+                "status": m.status,
+                "epoch": m.epoch,
+                "policy_version": m.policy_version,
+                "config_hash": m.config_hash,
+                "activation_mode": m.activation_mode,
+                "release_id": m.release_id,
+                "created_at_utc": m.created_at_utc,
+                "effective_at_utc": m.effective_at_utc,
+                "item_count": len(m.items),
+                "blocked_count": len(m.blocked_item_ids),
+                "allowed_count": len(m.allowed_item_ids),
+                "blocked_order_ids": list(m.blocked_order_ids),
+                "rules_consistent": m.rules_consistent,
+                "invalidated_by_epoch": m.invalidated_by_epoch,
+                "invalidation_reason": m.invalidation_reason,
+            }
+            for m in self.interception.list_manifests()
+        ]
+
+    def get_interception_list(self, list_id: str) -> dict[str, Any] | None:
+        """Return one full manifest together with its independent verification report."""
+        manifest = self.interception.get_manifest(list_id)
+        if manifest is None:
+            return None
+        return {
+            "manifest": manifest_to_dict(manifest),
+            "verification": verification_to_dict(self.interception.verify_manifest(list_id)),
+        }
+
+    def interception_cutover_state(self) -> dict[str, Any]:
+        """Expose current epoch, all lists/leases, and cutover adjudication reports."""
+        snap = self.policy_vault.get_snapshot()
+        return {
+            "current_epoch": self.interception.current_epoch,
+            "active_policy_version": snap.active_version,
+            "config_hash": snap.config_hash,
+            "edition_label": snap.edition_label,
+            "lists": self.list_interception_lists(),
+            "leases": [lease_to_dict(lease) for lease in self.interception.list_leases()],
+            "cutover_reports": [
+                cutover_report_to_dict(report) for report in self.interception.list_cutover_reports()
+            ],
         }
 
     def run_quota_allocation(self, payload: Mapping[str, Any]) -> dict[str, Any]:

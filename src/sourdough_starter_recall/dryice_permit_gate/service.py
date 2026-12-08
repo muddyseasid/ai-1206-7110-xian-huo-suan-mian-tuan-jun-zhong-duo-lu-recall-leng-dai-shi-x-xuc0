@@ -6,12 +6,19 @@ from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from .contracts import (
+    CrossScopeRuleConflict,
     PermitDecision,
     PermitGateBatchReport,
     QuarantineRule,
     ThermalProfile,
     WindowOverlapConflict,
 )
+
+
+WILDCARD_STRAIN_FAMILY = "*"
+EMBARGO_VERDICT = "QUARANTINE_EMBARGO"
+RELEASE_VERDICT = "PERMIT_ALLOWED"
+WILDCARD_EMBARGO_VS_STRAIN_RELEASE = "WILDCARD_EMBARGO_VS_STRAIN_RELEASE"
 
 
 class OverlappingQuarantineWindowError(ValueError):
@@ -23,6 +30,20 @@ class OverlappingQuarantineWindowError(ValueError):
         super().__init__(
             f"Overlapping quarantine windows in ({first.destination_code}, {first.strain_family}): "
             f"{first.rule_a} vs {first.rule_b} [{first.overlap_start_utc}, {first.overlap_end_utc})"
+        )
+
+
+class WildcardReleaseOverlapError(ValueError):
+    """Raised when a wildcard embargo window overlaps a specific-strain release window."""
+
+    def __init__(self, conflicts: Sequence[CrossScopeRuleConflict]) -> None:
+        self.conflicts = tuple(conflicts)
+        first = self.conflicts[0]
+        super().__init__(
+            f"Wildcard embargo {first.wildcard_rule_id} ({first.destination_code}, *) overlaps "
+            f"single-strain release {first.strain_rule_id} ({first.destination_code}, "
+            f"{first.strain_family}) [{first.overlap_start_utc}, {first.overlap_end_utc}); "
+            f"publish rejected to avoid contradictory interception rules"
         )
 
 
@@ -72,6 +93,84 @@ def detect_window_overlaps(rules: Sequence[QuarantineRule]) -> list[WindowOverla
                         )
                     )
     return conflicts
+
+
+def detect_cross_scope_conflicts(rules: Sequence[QuarantineRule]) -> list[CrossScopeRuleConflict]:
+    """Detect wildcard embargo windows overlapping specific-strain release windows.
+
+    A destination-wide ``strain_family == "*"`` ``QUARANTINE_EMBARGO`` rule and a
+    single-strain ``PERMIT_ALLOWED`` rule for the same destination must never overlap
+    in time: the two rules give contradictory interception verdicts for that strain.
+    Half-open intervals are used consistently (adjacent windows do not conflict).
+    """
+    by_destination: dict[str, list[QuarantineRule]] = {}
+    for rule in rules:
+        if rule.end_utc <= rule.start_utc:
+            raise ValueError(f"Rule {rule.rule_id} has invalid empty/reversed window")
+        by_destination.setdefault(rule.destination_code.upper(), []).append(rule)
+
+    conflicts: list[CrossScopeRuleConflict] = []
+    for dest, bucket in sorted(by_destination.items()):
+        wildcard_embargoes = [
+            r
+            for r in bucket
+            if r.strain_family.upper() == WILDCARD_STRAIN_FAMILY and r.verdict.upper() == EMBARGO_VERDICT
+        ]
+        strain_releases = [
+            r
+            for r in bucket
+            if r.strain_family.upper() != WILDCARD_STRAIN_FAMILY and r.verdict.upper() == RELEASE_VERDICT
+        ]
+        for wildcard in wildcard_embargoes:
+            for release in strain_releases:
+                if wildcard.start_utc < release.end_utc and release.start_utc < wildcard.end_utc:
+                    ov_start = max(wildcard.start_utc, release.start_utc)
+                    ov_end = min(wildcard.end_utc, release.end_utc)
+                    if ov_start < ov_end:
+                        conflicts.append(
+                            CrossScopeRuleConflict(
+                                conflict_type=WILDCARD_EMBARGO_VS_STRAIN_RELEASE,
+                                destination_code=dest,
+                                wildcard_rule_id=wildcard.rule_id,
+                                strain_rule_id=release.rule_id,
+                                strain_family=release.strain_family.upper(),
+                                overlap_start_utc=ov_start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                overlap_end_utc=ov_end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            )
+                        )
+    conflicts.sort(
+        key=lambda c: (c.destination_code, c.strain_family, c.wildcard_rule_id, c.strain_rule_id)
+    )
+    return conflicts
+
+
+# Semantic alias used by release-validation callers.
+detect_wildcard_release_overlaps = detect_cross_scope_conflicts
+
+
+def build_rule_index(rules: Sequence[QuarantineRule]) -> dict[tuple[str, str], list[QuarantineRule]]:
+    """Group normalized quarantine rules by ``(destination, strain_family)`` and sort by time."""
+    index: dict[tuple[str, str], list[QuarantineRule]] = {}
+    for rule in rules:
+        key = (rule.destination_code.upper(), rule.strain_family.upper())
+        index.setdefault(key, []).append(rule)
+    for bucket in index.values():
+        bucket.sort(key=lambda r: (r.start_utc, r.end_utc, r.rule_id))
+    return index
+
+
+def match_half_open_rule(
+    rule_index: Mapping[tuple[str, str], Sequence[QuarantineRule]],
+    dest_upper: str,
+    strain_family: str,
+    req_utc: datetime,
+) -> QuarantineRule | None:
+    """Match the active half-open rule; specific strain rules precede destination wildcards."""
+    for key in ((dest_upper.upper(), strain_family.upper()), (dest_upper.upper(), WILDCARD_STRAIN_FAMILY)):
+        for rule in rule_index.get(key, ()):  # type: ignore[arg-type]
+            if rule.start_utc <= req_utc < rule.end_utc:
+                return rule
+    return None
 
 
 class DryicePermitGateService:
@@ -130,6 +229,10 @@ class DryicePermitGateService:
         conflicts = detect_window_overlaps(rules)
         if conflicts:
             raise OverlappingQuarantineWindowError(conflicts)
+
+        cross_conflicts = detect_cross_scope_conflicts(rules)
+        if cross_conflicts:
+            raise WildcardReleaseOverlapError(cross_conflicts)
 
         self._profiles = profiles
         self._rules = rules
@@ -302,11 +405,7 @@ class DryicePermitGateService:
         )
 
     def _compile_into_cache(self, config_hash: str) -> None:
-        index: dict[tuple[str, str], list[QuarantineRule]] = {}
-        for rule in self._rules:
-            index.setdefault((rule.destination_code, rule.strain_family), []).append(rule)
-        for bucket in index.values():
-            bucket.sort(key=lambda r: (r.start_utc, r.end_utc, r.rule_id))
+        index = build_rule_index(self._rules)
         self._compiled_index[config_hash] = (dict(self._profiles), index)
 
     @staticmethod
@@ -337,8 +436,4 @@ class DryicePermitGateService:
         req_utc: datetime,
     ) -> QuarantineRule | None:
         # Specific strain rules take precedence over destination wildcard rules
-        for key in ((dest_upper, strain_family), (dest_upper, "*")):
-            for rule in rule_index.get(key, ()):
-                if rule.start_utc <= req_utc < rule.end_utc:
-                    return rule
-        return None
+        return match_half_open_rule(rule_index, dest_upper, strain_family, req_utc)

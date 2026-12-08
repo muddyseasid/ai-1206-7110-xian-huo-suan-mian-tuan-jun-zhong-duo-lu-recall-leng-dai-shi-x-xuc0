@@ -44,6 +44,19 @@ class WindowOverlapConflict:
 
 
 @dataclass(frozen=True)
+class CrossScopeRuleConflict:
+    """Overlap between a destination-level wildcard embargo and a single-strain release."""
+
+    conflict_type: str
+    destination_code: str
+    wildcard_rule_id: str
+    strain_rule_id: str
+    strain_family: str
+    overlap_start_utc: str
+    overlap_end_utc: str
+
+
+@dataclass(frozen=True)
 class PermitDecision:
     """Gate decision for a candidate starter culture shipment."""
 

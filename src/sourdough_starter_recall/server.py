@@ -23,6 +23,15 @@ ROUTES_CATALOG = [
     {"method": "GET", "path": "/api/policy/state", "description": "Active cold-chain policy edition and cache targets"},
     {"method": "POST", "path": "/api/policy/publish", "description": "Publish policy edition with BEGIN IMMEDIATE version lock"},
     {"method": "POST", "path": "/api/policy/rollback", "description": "Roll back policy edition and broadcast invalidation"},
+    {"method": "POST", "path": "/api/release/interception/recall", "description": "Multi-channel recall under one pinned rule generation -> verifiable interception list (aliases: /api/release/recall, /api/interception/recall)"},
+    {"method": "POST", "path": "/api/release/publish-recall", "description": "Publish policy edition and immediately build the release-linked interception list (alias: /api/policy/release-recall)"},
+    {"method": "GET", "path": "/api/interception/lists", "description": "List issued interception manifests and their validity epoch (alias: /api/interception/list)"},
+    {"method": "GET", "path": "/api/interception/lists/{list_id}", "description": "Fetch one interception manifest with digest/rule-pin verification (alias prefix /api/interception/list/)"},
+    {"method": "GET", "path": "/api/interception/lists/{list_id}/verify", "description": "Recompute manifest digest and mixed-generation checks"},
+    {"method": "POST", "path": "/api/interception/queries/begin", "description": "Register an in-flight recall query with a pinned rule generation"},
+    {"method": "POST", "path": "/api/interception/queries/complete", "description": "Complete an in-flight query under its cutover adjudication"},
+    {"method": "POST", "path": "/api/interception/queries/abort", "description": "Drain/abort an in-flight query without issuing a list"},
+    {"method": "GET", "path": "/api/release/cutover/state", "description": "List epoch, manifests, in-flight leases, and cutover decisions (alias: /api/policy/cutover/state)"},
     {"method": "POST", "path": "/api/eval/suite", "description": "Run offline Recall@k, MRR, NDCG@k evaluation"},
     {"method": "GET", "path": "/api/ledger/chain", "description": "Inspect and verify SHA-256 dispatch ledger chain"},
 ]
@@ -68,6 +77,40 @@ def create_request_handler(pipeline: SourdoughRecallPipeline) -> type[BaseHTTPRe
                     },
                 )
                 return
+            if path == "/api/release/cutover/state" or path == "/api/policy/cutover/state":
+                self._send_json(HTTPStatus.OK, pipeline.interception_cutover_state())
+                return
+            if path == "/api/interception/lists" or path == "/api/interception/list":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"lists": pipeline.list_interception_lists(), "current_epoch": pipeline.interception.current_epoch},
+                )
+                return
+            for collection_prefix in ("/api/interception/lists/", "/api/interception/list/"):
+                if path.startswith(collection_prefix):
+                    suffix = path[len(collection_prefix) :]
+                    if suffix.endswith("/verify"):
+                        list_id = suffix[: -len("/verify")]
+                        bundle = pipeline.get_interception_list(list_id)
+                        if bundle is None:
+                            self._send_json(
+                                HTTPStatus.NOT_FOUND,
+                                {"code": "LIST_NOT_FOUND", "error": f"Unknown list: {list_id}"},
+                            )
+                            return
+                        self._send_json(
+                            HTTPStatus.OK, {"list_id": list_id, "verification": bundle["verification"]}
+                        )
+                        return
+                    list_id = suffix
+                    bundle = pipeline.get_interception_list(list_id)
+                    if bundle is None:
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND, {"code": "LIST_NOT_FOUND", "error": f"Unknown list: {list_id}"}
+                        )
+                        return
+                    self._send_json(HTTPStatus.OK, bundle)
+                    return
             if path == "/api/ledger/chain":
                 verification = pipeline.audit_ledger.verify_chain()
                 summary = pipeline.audit_ledger.get_summary()
@@ -101,6 +144,25 @@ def create_request_handler(pipeline: SourdoughRecallPipeline) -> type[BaseHTTPRe
                     return
                 if path == "/api/policy/rollback":
                     self._handle_policy_rollback(body)
+                    return
+                if path == "/api/release/interception/recall" or path in (
+                    "/api/release/recall",
+                    "/api/interception/recall",
+                    "/api/interception/list",
+                ):
+                    self._handle_interception_recall(body)
+                    return
+                if path == "/api/release/publish-recall" or path == "/api/policy/release-recall":
+                    self._handle_publish_recall(body)
+                    return
+                if path == "/api/interception/queries/begin":
+                    self._handle_interception_begin(body)
+                    return
+                if path == "/api/interception/queries/complete":
+                    self._handle_interception_complete(body)
+                    return
+                if path == "/api/interception/queries/abort":
+                    self._handle_interception_abort(body)
                     return
                 if path == "/api/eval/suite":
                     self._handle_eval_suite(body)
@@ -178,6 +240,51 @@ def create_request_handler(pipeline: SourdoughRecallPipeline) -> type[BaseHTTPRe
                 )
             )
             self._send_json(HTTPStatus.OK, asdict(receipt))
+
+        def _handle_interception_recall(self, body: dict[str, Any]) -> None:
+            if not isinstance(body, dict):
+                raise BadRequestError("Request body must be a JSON object")
+            result = pipeline.run_release_interception(body)
+            self._send_json(HTTPStatus.OK, result)
+
+        def _handle_publish_recall(self, body: dict[str, Any]) -> None:
+            if not isinstance(body.get("publish"), dict):
+                raise BadRequestError("Field 'publish' must be an object with expected_version, edition_label, payload")
+            publish = body["publish"]
+            for req_key in ("expected_version", "edition_label", "payload"):
+                if req_key not in publish:
+                    raise BadRequestError(f"publish.{req_key} is required")
+            if not isinstance(publish["payload"], dict):
+                raise BadRequestError("publish.payload must be a JSON object")
+            result = pipeline.publish_release_with_interception(body)
+            self._send_json(HTTPStatus.OK, result)
+
+        def _handle_interception_begin(self, body: dict[str, Any]) -> None:
+            if not isinstance(body.get("destination_code"), str) or not body["destination_code"]:
+                raise BadRequestError("Field 'destination_code' must be a non-empty string")
+            self._send_json(HTTPStatus.OK, pipeline.begin_interception_query(body))
+
+        def _handle_interception_complete(self, body: dict[str, Any]) -> None:
+            if not isinstance(body.get("query_id"), str) or not body["query_id"]:
+                raise BadRequestError("Field 'query_id' must be a non-empty string")
+            if not isinstance(body.get("items"), list) or not body["items"]:
+                raise BadRequestError("Field 'items' must be a non-empty list")
+            try:
+                result = pipeline.complete_interception_query(body)
+            except KeyError as exc:
+                self._send_json(HTTPStatus.NOT_FOUND, {"code": "LEASE_NOT_FOUND", "error": str(exc)})
+                return
+            self._send_json(HTTPStatus.OK, result)
+
+        def _handle_interception_abort(self, body: dict[str, Any]) -> None:
+            if not isinstance(body.get("query_id"), str) or not body["query_id"]:
+                raise BadRequestError("Field 'query_id' must be a non-empty string")
+            try:
+                result = pipeline.abort_interception_query(body)
+            except KeyError as exc:
+                self._send_json(HTTPStatus.NOT_FOUND, {"code": "LEASE_NOT_FOUND", "error": str(exc)})
+                return
+            self._send_json(HTTPStatus.OK, result)
 
         def _handle_eval_suite(self, body: dict[str, Any]) -> None:
             cases = body.get("cases")

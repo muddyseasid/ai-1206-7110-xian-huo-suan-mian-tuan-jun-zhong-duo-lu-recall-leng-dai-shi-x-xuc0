@@ -63,6 +63,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--cases", default=None, help="Path to evaluation JSON file")
     p_eval.add_argument("--k", type=int, default=3)
 
+    p_int = sub.add_parser(
+        "intercept",
+        help="Run release-linked multi-channel recall and print the verifiable interception list",
+    )
+    p_int.add_argument(
+        "--batch",
+        default=None,
+        help="Path to interception batch JSON (default: sample_data/interception_batch.json)",
+    )
+
     return parser
 
 
@@ -146,6 +156,14 @@ def main(argv: list[str] | None = None) -> int:
         raw = load_json_file(cases_path)
         k_val = int(args.k or raw.get("k", 3))
         _print_json(pipeline.run_eval_cases(raw["cases"], k=k_val))
+        return 0
+
+    if args.command == "intercept":
+        batch_path = Path(args.batch) if args.batch else (
+            pipeline.root_dir / "sample_data/interception_batch.json"
+        )
+        batch = load_json_file(batch_path)
+        _print_json(pipeline.run_release_interception(batch))
         return 0
 
     return 1

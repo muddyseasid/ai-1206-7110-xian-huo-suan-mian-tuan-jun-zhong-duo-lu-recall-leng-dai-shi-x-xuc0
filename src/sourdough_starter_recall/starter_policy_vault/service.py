@@ -9,6 +9,8 @@ from typing import Any, Mapping
 
 from sourdough_starter_recall.dryice_permit_gate import (
     QuarantineRule,
+    WildcardReleaseOverlapError,
+    detect_cross_scope_conflicts,
     detect_window_overlaps,
     to_utc_datetime,
 )
@@ -81,6 +83,10 @@ def validate_policy_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
             f"({first.destination_code}, {first.strain_family}): "
             f"{first.rule_a} vs {first.rule_b} [{first.overlap_start_utc}, {first.overlap_end_utc})"
         )
+
+    cross_conflicts = detect_cross_scope_conflicts(parsed_rules)
+    if cross_conflicts:
+        raise WildcardReleaseOverlapError(cross_conflicts)
 
     normalized = copy.deepcopy(dict(payload))
     return normalized
@@ -184,7 +190,9 @@ class StarterPolicyVaultService:
         if target_rec is None:
             raise ValueError(f"Target policy version {req.target_version} does not exist")
 
-        restored_payload = copy.deepcopy(target_rec.payload)
+        # Re-run the full release validation (including wildcard-vs-strain overlap)
+        # so every cutover path, rollback included, refuses contradictory windows.
+        restored_payload = validate_policy_payload(copy.deepcopy(target_rec.payload))
         restored_payload["policy_version"] = req.target_version
         new_hash = compute_canonical_config_hash(restored_payload)
         targets = list(self.registered_targets())
